@@ -6,13 +6,19 @@
   <title>Metasession Markup Tool</title>
   <link rel="stylesheet" href="css/app.css" />
   <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+  <script src="https://unpkg.com/pdf-lib@1.17.1/dist/pdf-lib.min.js"></script>
 </head>
 <body>
   <header class="app-header">
     <h1>Metasession Markup Tool</h1>
     <p class="subtitle">Open in Chrome or Edge — paste a Slides URL, run the pipeline, then download results. With the dev server, the slides archive loads automatically.</p>
+    <nav class="app-tabs" role="tablist" aria-label="Tool mode">
+      <button type="button" id="tab-markup" class="app-tab is-active" role="tab" aria-selected="true" aria-controls="panel-markup">Markup</button>
+      <button type="button" id="tab-mtzip" class="app-tab" role="tab" aria-selected="false" aria-controls="panel-mtzip">MT Validation</button>
+    </nav>
   </header>
 
+  <div id="panel-markup" role="tabpanel" aria-labelledby="tab-markup">
   <main class="layout">
     <section class="panel">
       <h2>Inputs</h2>
@@ -106,11 +112,58 @@
       </div>
     </section>
   </main>
+  </div>
+
+  <div id="panel-mtzip" role="tabpanel" aria-labelledby="tab-mtzip" hidden>
+    <main class="layout layout-mtzip">
+      <section class="panel">
+        <h2>MT archives</h2>
+        <p class="folder-hint">Drop one or many finished <code>{id}_mt.zip</code> files. Same checks as local <code>validate_mt.py all</code>.</p>
+        <div class="drop-zone" id="drop-mt-zips" tabindex="0">
+          <strong>MT ZIP files</strong>
+          <p>Drag &amp; drop <code>*_mt.zip</code> here (one or many)</p>
+          <small id="mt-zip-drop-status">Not loaded</small>
+        </div>
+        <input type="file" id="mt-zip-file" accept=".zip,application/zip" multiple hidden />
+        <button type="button" id="pick-mt-zips" class="secondary">Choose ZIP files</button>
+
+        <div class="auth-block">
+          <h3>Google account</h3>
+          <p class="auth-hint">Sign in for the <code>skipping_validations</code> sheet (same as Markup).</p>
+          <small id="mt-auth-status">Checking…</small>
+          <div class="btn-row auth-buttons">
+            <button type="button" id="mt-sign-in-google" class="primary">Sign in with Google</button>
+          </div>
+        </div>
+      </section>
+
+      <section class="panel">
+        <h2>Validate</h2>
+        <label class="field inline">
+          <input type="checkbox" id="mt-verbose" />
+          <span>Verbose step output</span>
+        </label>
+        <button type="button" id="validate-mt-zips-btn" class="primary">Validate MT ZIPs</button>
+        <div class="btn-row">
+          <button type="button" id="download-mt-issues" disabled>Download issues.csv</button>
+          <button type="button" id="download-mt-sessions" disabled>Download sessions.csv</button>
+        </div>
+      </section>
+
+      <section class="panel log-panel-wrap">
+        <h2>Log</h2>
+        <div class="log-container">
+          <pre id="mt-log-panel" class="log-panel"></pre>
+          <pre id="mt-log-progress" class="log-progress" hidden></pre>
+        </div>
+      </section>
+    </main>
+  </div>
 
   <footer class="app-footer">
-    <p>Chrome or Edge recommended. Sign in with Google, paste a Slides URL, pick archive folders, run pipeline, then Download ZIP.</p>
+    <p>Chrome or Edge recommended. Markup: paste a Slides URL and run the pipeline. MT Validation: drop <code>*_mt.zip</code> archives.</p>
   </footer>
 
-  <script type="module" src="js/main.js?v=58"></script>
+  <script type="module" src="js/main.js?v=59"></script>
 </body>
 </html>

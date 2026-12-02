@@ -24,11 +24,19 @@ import {
 import { createGoogleAuth, GoogleSheets } from './auth/googleAuth.js';
 import { setMetasessionFetchFn } from './shared/metasessionApi.js';
 import { createAppFetch, isGitHubPagesHost, probeMetasessionApi } from './shared/httpFetch.js';
+import { validateAllMtArchives } from './mtzip/validateMtZip.js';
 
 const $ = (sel) => document.querySelector(sel);
 const logEl = $('#log-panel');
 const progressEl = $('#log-progress');
+const mtLogEl = $('#mt-log-panel');
+const mtProgressEl = $('#mt-log-progress');
 const stepListEl = $('#step-list');
+let activeTab = 'markup';
+/** @type {File[]} */
+let mtZipFiles = [];
+/** @type {{ issuesCsv: string, sessionsCsv: string } | null} */
+let mtReports = null;
 
 /** @type {import('./io/virtualFs.js').VirtualFs} */
 let vfs = createVirtualFs();
@@ -41,14 +49,22 @@ let outputDirHandle = null;
 let slidesArchiveHandle = null;
 let archivesAutoMounted = false;
 
-function flushProgressToLog() {
-  if (!progressEl || progressEl.hidden) return;
-  const line = progressEl.textContent;
-  if (line) {
-    logEl.textContent += `${line}\n`;
+function activeLogEls() {
+  if (activeTab === 'mtzip') {
+    return { log: mtLogEl || logEl, progress: mtProgressEl || progressEl };
   }
-  progressEl.textContent = '';
-  progressEl.hidden = true;
+  return { log: logEl, progress: progressEl };
+}
+
+function flushProgressToLog() {
+  const els = activeLogEls();
+  if (!els.progress || els.progress.hidden) return;
+  const line = els.progress.textContent;
+  if (line) {
+    els.log.textContent += `${line}\n`;
+  }
+  els.progress.textContent = '';
+  els.progress.hidden = true;
 }
 
 /**
@@ -58,31 +74,33 @@ function flushProgressToLog() {
 function log(msg, options = {}) {
   const line = String(msg);
 
+  const els = activeLogEls();
   if (options.progress) {
-    if (progressEl) {
+    if (els.progress) {
       if (options.clear) {
-        progressEl.textContent = '';
-        progressEl.hidden = true;
+        els.progress.textContent = '';
+        els.progress.hidden = true;
       } else {
-        progressEl.textContent = line;
-        progressEl.hidden = false;
+        els.progress.textContent = line;
+        els.progress.hidden = false;
       }
-      logEl.scrollTop = logEl.scrollHeight;
+      els.log.scrollTop = els.log.scrollHeight;
     }
     return;
   }
 
   flushProgressToLog();
-  logEl.textContent += `${line}\n`;
-  logEl.scrollTop = logEl.scrollHeight;
+  els.log.textContent += `${line}\n`;
+  els.log.scrollTop = els.log.scrollHeight;
   console.log(line);
 }
 
 function clearLog() {
-  logEl.textContent = '';
-  if (progressEl) {
-    progressEl.textContent = '';
-    progressEl.hidden = true;
+  const els = activeLogEls();
+  els.log.textContent = '';
+  if (els.progress) {
+    els.progress.textContent = '';
+    els.progress.hidden = true;
   }
 }
 
@@ -148,14 +166,9 @@ function setStepStatus(step, status) {
 
 let staticAuthVerified = false;
 
-function updateAuthStatusUi() {
+function applyAuthStatusTo(el, signInBtn) {
   const st = googleAuth.getAuthStatus();
-  const el = $('#auth-status');
-  const signInBtn = $('#sign-in-google');
-  const verifyBtn = $('#verify-auth');
-  const authBlock = $('.auth-block');
   if (!el) return;
-
   if (st.interactive) {
     el.textContent = 'Signed in with Google (browser).';
     if (signInBtn) {
@@ -187,12 +200,18 @@ function updateAuthStatusUi() {
       signInBtn.disabled = true;
     }
   }
+}
 
+function updateAuthStatusUi() {
+  const verifyBtn = $('#verify-auth');
+  applyAuthStatusTo($('#auth-status'), $('#sign-in-google'));
+  applyAuthStatusTo($('#mt-auth-status'), $('#mt-sign-in-google'));
   if (verifyBtn) {
-    verifyBtn.hidden = Boolean(st.staticReady && staticAuthVerified);
+    verifyBtn.hidden = Boolean(googleAuth.getAuthStatus().staticReady && staticAuthVerified);
   }
-  if (authBlock) {
-    authBlock.classList.toggle('auth-block--shared', Boolean(st.staticReady && staticAuthVerified));
+  const shared = Boolean(googleAuth.getAuthStatus().staticReady && staticAuthVerified);
+  for (const authBlock of document.querySelectorAll('.auth-block')) {
+    authBlock.classList.toggle('auth-block--shared', shared);
   }
 }
 
@@ -533,6 +552,101 @@ async function downloadSectionsValidationReport() {
   );
 }
 
+function setActiveTab(tab) {
+  activeTab = tab === 'mtzip' ? 'mtzip' : 'markup';
+  const markupPanel = $('#panel-markup');
+  const mtPanel = $('#panel-mtzip');
+  const markupTab = $('#tab-markup');
+  const mtTab = $('#tab-mtzip');
+  if (markupPanel) markupPanel.hidden = activeTab !== 'markup';
+  if (mtPanel) mtPanel.hidden = activeTab !== 'mtzip';
+  if (markupTab) {
+    markupTab.classList.toggle('is-active', activeTab === 'markup');
+    markupTab.setAttribute('aria-selected', activeTab === 'markup' ? 'true' : 'false');
+  }
+  if (mtTab) {
+    mtTab.classList.toggle('is-active', activeTab === 'mtzip');
+    mtTab.setAttribute('aria-selected', activeTab === 'mtzip' ? 'true' : 'false');
+  }
+}
+
+function setMtZipStatus() {
+  const el = $('#mt-zip-drop-status');
+  const zone = $('#drop-mt-zips');
+  if (!el) return;
+  if (!mtZipFiles.length) {
+    el.textContent = 'Not loaded';
+    if (zone) zone.classList.remove('drop-zone-loaded');
+    return;
+  }
+  const names = mtZipFiles.map((f) => f.name).join(', ');
+  el.textContent = `Loaded: ${mtZipFiles.length} file(s) — ${names}`;
+  if (zone) zone.classList.add('drop-zone-loaded');
+}
+
+function filesFromDropEvent(event) {
+  event.preventDefault();
+  event.stopPropagation();
+  return [...(event.dataTransfer?.files || [])];
+}
+
+function addMtZipFiles(files) {
+  const incoming = [...files].filter(Boolean);
+  if (!incoming.length) return;
+  const byName = new Map(mtZipFiles.map((f) => [f.name, f]));
+  for (const file of incoming) byName.set(file.name, file);
+  mtZipFiles = [...byName.values()];
+  setMtZipStatus();
+  log(`Loaded ${incoming.length} MT archive(s). Total ${mtZipFiles.length}.`);
+}
+
+async function runMtZipValidation() {
+  setActiveTab('mtzip');
+  clearLog();
+  mtReports = null;
+  const issuesBtn = $('#download-mt-issues');
+  const sessionsBtn = $('#download-mt-sessions');
+  const runBtn = $('#validate-mt-zips-btn');
+  if (issuesBtn) issuesBtn.disabled = true;
+  if (sessionsBtn) sessionsBtn.disabled = true;
+  if (runBtn) runBtn.disabled = true;
+  try {
+    if (!mtZipFiles.length) {
+      throw new Error('Drop or choose one or more *_mt.zip files first.');
+    }
+    sessionStorage.setItem('mmt_resume', 'mtzip');
+    await verifyGoogleAuth();
+    sessionStorage.removeItem('mmt_resume');
+    const ctx = buildCtx();
+    const verbose = Boolean($('#mt-verbose')?.checked);
+    const outcome = await validateAllMtArchives({
+      files: mtZipFiles,
+      fetchFn: ctx.fetchFn,
+      googleSheets: ctx.googleSheets,
+      log,
+      verbose,
+      JSZipCtor: window.JSZip,
+    });
+    mtReports = outcome.reports;
+    if (mtReports) {
+      if (issuesBtn) issuesBtn.disabled = false;
+      if (sessionsBtn) sessionsBtn.disabled = false;
+    }
+  } catch (e) {
+    log(`\n❌ ${e.message}`);
+  } finally {
+    if (runBtn) runBtn.disabled = false;
+  }
+}
+
+function downloadCsvText(text, filename) {
+  const blob = new Blob([text], { type: 'text/csv;charset=utf-8' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = filename;
+  a.click();
+}
+
 function initDropZones() {
   setupDropZone($('#drop-links-csv'), {
     onDrop: async (e) => {
@@ -563,6 +677,16 @@ function initDropZones() {
       }
     },
   });
+
+  setupDropZone($('#drop-mt-zips'), {
+    onDrop: async (e) => {
+      try {
+        addMtZipFiles(filesFromDropEvent(e));
+      } catch (err) {
+        log(`MT ZIP drop failed: ${err.message}`);
+      }
+    },
+  });
 }
 
 function initUi() {
@@ -576,8 +700,32 @@ function initUi() {
     localStorage.setItem('mmt_proxy_url', e.target.value.trim());
   });
 
-  $('#sign-in-google').addEventListener('click', () => signInGoogle());
-  $('#verify-auth').addEventListener('click', () => verifyGoogleAuth());
+  $('#tab-markup')?.addEventListener('click', () => setActiveTab('markup'));
+  $('#tab-mtzip')?.addEventListener('click', () => setActiveTab('mtzip'));
+  $('#sign-in-google')?.addEventListener('click', () => signInGoogle());
+  $('#mt-sign-in-google')?.addEventListener('click', () => signInGoogle());
+  $('#verify-auth')?.addEventListener('click', () => verifyGoogleAuth());
+  $('#pick-mt-zips')?.addEventListener('click', () => $('#mt-zip-file')?.click());
+  $('#drop-mt-zips')?.addEventListener('click', () => $('#mt-zip-file')?.click());
+  $('#mt-zip-file')?.addEventListener('change', (e) => {
+    addMtZipFiles(e.target.files || []);
+    e.target.value = '';
+  });
+  $('#validate-mt-zips-btn')?.addEventListener('click', () => runMtZipValidation().catch((err) => log(err.message)));
+  $('#download-mt-issues')?.addEventListener('click', () => {
+    if (!mtReports?.issuesCsv) {
+      log('No issues.csv yet. Run Validate MT ZIPs first.');
+      return;
+    }
+    downloadCsvText(mtReports.issuesCsv, 'issues.csv');
+  });
+  $('#download-mt-sessions')?.addEventListener('click', () => {
+    if (!mtReports?.sessionsCsv) {
+      log('No sessions.csv yet. Run Validate MT ZIPs first.');
+      return;
+    }
+    downloadCsvText(mtReports.sessionsCsv, 'sessions.csv');
+  });
   $('#use-slides-url').addEventListener('click', () => useSlidesUrl().catch((e) => log(e.message)));
   $('#slides-url').addEventListener('keydown', (e) => {
     if (e.key === 'Enter') useSlidesUrl().catch((err) => log(err.message));
@@ -675,6 +823,10 @@ async function bootstrap() {
   await probeApisOnLoad();
   const resume = sessionStorage.getItem('mmt_resume');
   sessionStorage.removeItem('mmt_resume');
+  if (resume === 'mtzip' && googleAuth.getInteractiveTokenIfValid()) {
+    setActiveTab('mtzip');
+    log('Signed in. Drop MT ZIP files again, then press Validate MT ZIPs.');
+  }
   if (resume === 'validate' && googleAuth.getInteractiveTokenIfValid()) {
     const currentUrl = ($('#slides-url').value || '').trim();
     if (savedSlidesUrl && currentUrl === savedSlidesUrl.trim()

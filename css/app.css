@@ -41,6 +41,42 @@ body {
   font-size: 0.95rem;
 }
 
+.app-tabs {
+  display: flex;
+  gap: 0.4rem;
+  margin-top: 1rem;
+}
+
+.app-tab {
+  margin: 0;
+  width: auto;
+  font-weight: 600;
+  background: #243044;
+}
+
+.app-tab.is-active {
+  background: var(--accent);
+  border-color: var(--accent);
+}
+
+.layout-mtzip {
+  grid-template-columns: 320px 280px 1fr;
+}
+
+#panel-mtzip[hidden],
+#panel-markup[hidden] {
+  display: none;
+}
+
+.field.inline input[type="checkbox"] {
+  width: auto;
+}
+
+#pick-mt-zips {
+  width: 100%;
+  margin-bottom: 1rem;
+}
+
 .layout {
   display: grid;
   grid-template-columns: 320px 320px 1fr;
@@ -50,7 +86,8 @@ body {
 }
 
 @media (max-width: 1100px) {
-  .layout {
+  .layout,
+  .layout-mtzip {
     grid-template-columns: 1fr;
   }
 
