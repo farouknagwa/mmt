@@ -627,7 +627,7 @@ function slideAttrs(slideId, role, slideTitle, extraAttrs = {}) {
 }
 
 function isExamMarkerRow(row) {
-  return Boolean(csvCellStr(row.exam_id) || csvCellStr(row.exam_title) || csvCellStr(row.duration))
+  return Boolean(csvCellStr(row.exam_id) || csvCellStr(row.exam_title))
     && !csvCellStr(row.question_id);
 }
 

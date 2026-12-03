@@ -970,7 +970,7 @@ async function validateCsvNewModeFromRows(rows, {
     const examId = csvCellStr(row.exam_id);
     const examTitle = csvCellStr(row.exam_title);
     const duration = csvCellStr(row.duration);
-    const isExamMarker = Boolean(examId || examTitle || duration) && !qid;
+    const isExamMarker = Boolean(examId || examTitle) && !qid;
     const sectionId = csvCellStr(row.section_id);
 
     if (sectionId && !isSectionId(sectionId)) {

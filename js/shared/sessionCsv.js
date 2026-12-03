@@ -1543,23 +1543,23 @@ export function permissionsForMetasession(byMeta, metasessionId) {
   return byMeta.get(csvCellStr(metasessionId)) || new PermissionContext();
 }
 
-const BILINGUAL_EXAM_MARKER_KEYS = [
-  'exam_title', 'duration', 'exam_id',
-  'ar_exam_title', 'en_exam_title', 'ar_duration', 'en_duration',
+const BILINGUAL_EXAM_MARKER_IDENTITY_KEYS = [
+  'exam_title', 'exam_id',
+  'ar_exam_title', 'en_exam_title',
   'ar_exam_id', 'en_exam_id',
 ];
-const MONO_EXAM_MARKER_KEYS = ['exam_id', 'exam_title', 'duration'];
+const MONO_EXAM_MARKER_IDENTITY_KEYS = ['exam_id', 'exam_title'];
 
 export function isBilingualExamMarkerSlide(slide) {
   if (csvCellStr(slide?.question_id)) return false;
   if (csvCellStr(slide?.ar_section_title) || csvCellStr(slide?.en_section_title)) return false;
-  return BILINGUAL_EXAM_MARKER_KEYS.some((key) => csvCellStr(slide?.[key]));
+  return BILINGUAL_EXAM_MARKER_IDENTITY_KEYS.some((key) => csvCellStr(slide?.[key]));
 }
 
 export function isMonoExamMarkerSlide(slide) {
   if (csvCellStr(slide?.question_id)) return false;
   if (csvCellStr(slide?.section_title)) return false;
-  return MONO_EXAM_MARKER_KEYS.some((key) => csvCellStr(slide?.[key]));
+  return MONO_EXAM_MARKER_IDENTITY_KEYS.some((key) => csvCellStr(slide?.[key]));
 }
 
 export function bilingualExamMarkerPurityErrors(slide, { context = '' } = {}) {
