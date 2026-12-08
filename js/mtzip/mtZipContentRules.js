@@ -299,7 +299,9 @@ function validateRule40_60Mcq(
   return errors;
 }
 
-function validateQuestionIdUniquenessFromXml(root) {
+function validateQuestionIdUniquenessFromXml(root, permissions = null) {
+  const perms = permissions || new PermissionContext();
+  if (perms.hasSessionPermission('allow_duplicate_question_id')) return [];
   const locations = {};
   const add = (qid, label) => {
     if (qid && isQuestionId(qid)) {
@@ -343,7 +345,7 @@ export function validateSessionContentRulesFromXml(
   const regularSections = collectRegularSectionsFromXml(root);
   const allSections = collectAllSectionsFromXml(root);
   const errors = validateTotalSectionCount(allSections, xmlMetasessionType, permissions);
-  errors.push(...validateQuestionIdUniquenessFromXml(root));
+  errors.push(...validateQuestionIdUniquenessFromXml(root, permissions));
   errors.push(...validateRegularSectionWorksheetCountsXml(regularSections, root, permissions));
   errors.push(...validateRegularSectionLiveRolesXml(regularSections, root, permissions));
   errors.push(...validateSectionsHaveInstructionalFromXml(root));

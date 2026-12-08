@@ -901,7 +901,7 @@ async function saveToCsv(vfs, csvPath, data, isNewMode, log) {
   log(`   Saved ${basename(csvPath)}.`);
 }
 
-function validateCsvFromRows(rows) {
+function validateCsvFromRows(rows, permissions = null) {
   const validationErrors = [];
   const idLocations = {};
   const requiredSectionTitles = new Set(REQUIRED_SECTION_TITLES_FOR_QID);
@@ -940,9 +940,14 @@ function validateCsvFromRows(rows) {
     idLocations[qid].push(slideNum);
   }
 
-  for (const [qid, slides] of Object.entries(idLocations)) {
-    if (slides.length > 1) {
-      validationErrors.push(`Duplicate question_id '${qid}' found on slides: ${slides.join(', ')}.`);
+  const skipDuplicates = Boolean(
+    permissions && permissions.hasSessionPermission('allow_duplicate_question_id'),
+  );
+  if (!skipDuplicates) {
+    for (const [qid, slides] of Object.entries(idLocations)) {
+      if (slides.length > 1) {
+        validationErrors.push(`Duplicate question_id '${qid}' found on slides: ${slides.join(', ')}.`);
+      }
     }
   }
 
@@ -1052,9 +1057,14 @@ async function validateCsvNewModeFromRows(rows, {
     }
   }
 
-  for (const [qid, slides] of Object.entries(idLocations)) {
-    if (slides.length > 1) {
-      validationErrors.push(`Duplicate question_id '${qid}' found on slides: ${slides.join(', ')}.`);
+  const skipDuplicates = Boolean(
+    permissions && permissions.hasSessionPermission('allow_duplicate_question_id'),
+  );
+  if (!skipDuplicates) {
+    for (const [qid, slides] of Object.entries(idLocations)) {
+      if (slides.length > 1) {
+        validationErrors.push(`Duplicate question_id '${qid}' found on slides: ${slides.join(', ')}.`);
+      }
     }
   }
 

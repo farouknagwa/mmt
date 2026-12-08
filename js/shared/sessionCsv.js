@@ -1461,6 +1461,7 @@ export const KNOWN_PERMISSION_TAGS = new Set([
   'no_examples',
   'no_interactive_examples',
   'extra_regular_sections',
+  'allow_duplicate_question_id',
 ]);
 
 const ICT_SUBJECTS_RULE40_EXEMPT = new Set([
@@ -1987,7 +1988,9 @@ function xmlQuestionRowsForRule40(root) {
 }
 
 /** @returns {string[]} */
-export function validateQuestionIdUniqueness(rows) {
+export function validateQuestionIdUniqueness(rows, permissions = null) {
+  const perms = permissions || new PermissionContext();
+  if (perms.hasSessionPermission('allow_duplicate_question_id')) return [];
   /** @type {Record<string, string[]>} */
   const locations = {};
   rows.forEach((row, i) => {
@@ -2007,7 +2010,9 @@ export function validateQuestionIdUniqueness(rows) {
 }
 
 /** @returns {string[]} */
-export function validateQuestionIdUniquenessFromXml(root) {
+export function validateQuestionIdUniquenessFromXml(root, permissions = null) {
+  const perms = permissions || new PermissionContext();
+  if (perms.hasSessionPermission('allow_duplicate_question_id')) return [];
   /** @type {Record<string, string[]>} */
   const locations = {};
   const add = (qid, label) => {
@@ -2167,7 +2172,7 @@ export function validateSessionContentRulesFromXml(
   const regularSections = collectRegularSectionsFromXml(root);
   const allSections = collectAllSectionsFromXml(root);
   const errors = validateTotalSectionCount(allSections, xmlMetasessionType, permissions);
-  errors.push(...validateQuestionIdUniquenessFromXml(root));
+  errors.push(...validateQuestionIdUniquenessFromXml(root, permissions));
   errors.push(...validateRegularSectionWorksheetCountsXml(regularSections, root, permissions));
   errors.push(...validateRegularSectionLiveRolesXml(regularSections, root, permissions));
   errors.push(...validateSectionsHaveInstructionalFromXml(root));
@@ -2207,7 +2212,7 @@ export function validateSessionContentRules(
   const [allSections, allTypeErrors] = collectAllSectionsFromRows(rows, courseType);
   const errors = [...typeErrors, ...allTypeErrors];
   errors.push(...validateTotalSectionCount(allSections, xmlMetasessionType, permissions));
-  errors.push(...validateQuestionIdUniqueness(rows));
+  errors.push(...validateQuestionIdUniqueness(rows, permissions));
   errors.push(...validateRegularSectionWorksheetCounts(regularSections, rows, permissions));
   errors.push(...validateRegularSectionLiveRoles(regularSections, rows, permissions));
   errors.push(...validateSectionsHaveInstructionalFromRows(rows));
