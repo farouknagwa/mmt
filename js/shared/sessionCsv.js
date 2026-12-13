@@ -1333,20 +1333,22 @@ export function resolveSectionTypeFromSlide(slide, { bilingual = false, context 
 
 const BARE_QUESTION_ID_LINE_RE = /^\d{12}(?:\.\d+)?$/;
 
-/** Extract tagless newline-separated 12-digit question IDs from slide text. */
+/** Extract tagless 12-digit question IDs from slide text (newline or whitespace separated). */
 export function extractBareQuestionIdLines(text) {
   if (!text) return [];
   const ids = [];
   const seen = new Set();
   for (const line of String(text).split(/\r?\n/)) {
-    const token = line.trim();
-    if (!token) continue;
-    if (/\w\s*[:=]/.test(token)) continue;
-    if (!BARE_QUESTION_ID_LINE_RE.test(token)) continue;
-    if (!isTwelveDigitId(token)) continue;
-    if (seen.has(token)) continue;
-    seen.add(token);
-    ids.push(token);
+    const tokenLine = line.trim();
+    if (!tokenLine) continue;
+    if (/\w\s*[:=]/.test(tokenLine)) continue;
+    for (const token of tokenLine.split(/\s+/)) {
+      if (!BARE_QUESTION_ID_LINE_RE.test(token)) continue;
+      if (!isTwelveDigitId(token)) continue;
+      if (seen.has(token)) continue;
+      seen.add(token);
+      ids.push(token);
+    }
   }
   return ids;
 }

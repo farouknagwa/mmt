@@ -334,7 +334,7 @@ async function processPresentationNewMode(vfs, filePath, log, options) {
       slideData.slide_number = slideNumber;
       slideData.verbatim_multipart = verbatimMultipart;
       slideData.verbatim_number = verbatimNumber;
-      slideData._slide_text = combinedText;
+      slideData._slide_text = collectedTexts.join('\n\n');
 
       const qid = csvCellStr(slideData.question_id);
       if (qid) {
